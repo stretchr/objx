@@ -32,30 +32,37 @@ func (v *Value) MustMSI() map[string]any {
 // MSISlice gets the value as a []map[string]any, returns the optionalDefault
 // value or nil if the value is not a []map[string]any.
 func (v *Value) MSISlice(optionalDefault ...[]map[string]any) []map[string]any {
+	s, ok := v.msiSlice()
+	if !ok && len(optionalDefault) == 1 {
+		return optionalDefault[0]
+	}
+	return s
+}
+
+func (v *Value) msiSlice() ([]map[string]any, bool) {
 	if s, ok := v.data.([]map[string]any); ok {
-		return s
+		return s, true
 	}
 
 	s := v.ObjxMapSlice()
 	if s == nil {
-		if len(optionalDefault) == 1 {
-			return optionalDefault[0]
-		}
-		return nil
+		// A typed nil []Map is a valid slice, not a failed conversion.
+		_, ok := v.data.([]Map)
+		return nil, ok
 	}
 
 	result := make([]map[string]any, len(s))
 	for i := range s {
 		result[i] = s[i].Value().MSI()
 	}
-	return result
+	return result, true
 }
 
 // MustMSISlice gets the value as a []map[string]any.
 //
 // Panics if the object is not a []map[string]any.
 func (v *Value) MustMSISlice() []map[string]any {
-	if s := v.MSISlice(); s != nil {
+	if s, ok := v.msiSlice(); ok {
 		return s
 	}
 
