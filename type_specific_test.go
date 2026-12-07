@@ -55,6 +55,15 @@ func TestMSISlice(t *testing.T) {
 	assert.Nil(t, i.Get("d").MSISlice())
 }
 
+func TestMSISliceNilMapSlice(t *testing.T) {
+	value := objx.Map{"rows": []objx.Map(nil)}.Get("rows")
+	fallback := []map[string]any{{"fallback": true}}
+
+	assert.True(t, value.IsMSISlice())
+	assert.Nil(t, value.MSISlice(fallback))
+	assert.Nil(t, value.MustMSISlice())
+}
+
 func TestIsMSI(t *testing.T) {
 	m := objx.Map{"data": map[string]any{"name": "Tyler"}}
 
