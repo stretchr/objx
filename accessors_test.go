@@ -84,6 +84,19 @@ func BenchmarkGetNestedBracketKeys(b *testing.B) {
 	}
 }
 
+func BenchmarkGetTypedSliceIndex(b *testing.B) {
+	for _, size := range []int{16, 4096} {
+		b.Run(strconv.Itoa(size), func(b *testing.B) {
+			m := objx.Map{"items": make([]string, size)}
+			selector := fmt.Sprintf("items[%d]", size-1)
+			b.ReportAllocs()
+			for b.Loop() {
+				m.Get(selector)
+			}
+		})
+	}
+}
+
 func TestAccessorsAccessGetInsideArray(t *testing.T) {
 	m := objx.Map{
 		"names": []any{
