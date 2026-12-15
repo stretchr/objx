@@ -262,15 +262,11 @@ func access(current any, selector string, value any, action accessAction) (any, 
 			if action == actionSet && nextSel == "" && num == 0 {
 				return nil, setSliceIndex(current, index, value)
 			}
-			if array, ok := interSlice(current); ok {
-				if index >= 0 && index < len(array) {
-					current = array[index]
-				} else {
-					return nil, false
-				}
-			} else {
+			item, ok := sliceIndex(current, index)
+			if !ok {
 				return nil, false
 			}
+			current = item
 		}
 		if action == actionSet {
 			if v := reflect.ValueOf(current); v.Kind() == reflect.Map && v.IsNil() {
@@ -345,21 +341,17 @@ func deleteSliceIndex(current any, indexes []int) (any, bool) {
 	return out.Interface(), true
 }
 
-func interSlice(slice any) ([]any, bool) {
+func sliceIndex(slice any, index int) (any, bool) {
 	if array, ok := slice.([]any); ok {
-		return array, ok
+		if index < 0 || index >= len(array) {
+			return nil, false
+		}
+		return array[index], true
 	}
 
 	s := reflect.ValueOf(slice)
-	if s.Kind() != reflect.Slice {
+	if s.Kind() != reflect.Slice || index < 0 || index >= s.Len() {
 		return nil, false
 	}
-
-	ret := make([]any, s.Len())
-
-	for i := range ret {
-		ret[i] = s.Index(i).Interface()
-	}
-
-	return ret, true
+	return s.Index(index).Interface(), true
 }
