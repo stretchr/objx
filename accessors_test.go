@@ -76,6 +76,30 @@ func TestAccessorsGetWithComplexKey(t *testing.T) {
 	assert.Equal(t, "example", m.Get("domains[example.com][apex]").Data())
 }
 
+func TestAccessorsMixedDotAndBracketSelectors(t *testing.T) {
+	fields := objx.Map{"display.name": "Ada", "id": 42}
+	literal := objx.Map{"display.name": "literal"}
+	m := objx.Map{
+		"profile":        objx.Map{"fields": fields},
+		"profile.fields": literal,
+	}
+	const nested = "profile.fields[display.name]"
+	const literalPath = "[profile.fields][display.name]"
+
+	assert.Equal(t, "Ada", m.Get(nested).Data())
+	assert.True(t, m.Has(nested))
+	assert.Equal(t, "literal", m.Get(literalPath).Data())
+
+	m.Set(nested, "Grace")
+	assert.Equal(t, "Grace", fields["display.name"])
+	assert.Equal(t, "literal", literal["display.name"])
+
+	m.Delete(nested)
+	assert.False(t, m.Has(nested))
+	assert.Equal(t, objx.Map{"id": 42}, fields)
+	assert.Equal(t, "literal", m.Get(literalPath).Data())
+}
+
 func BenchmarkGetNestedBracketKeys(b *testing.B) {
 	m := objx.Map{"root": objx.Map{"first": objx.Map{"second": objx.Map{"third": "leaf"}}}}
 	b.ReportAllocs()

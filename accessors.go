@@ -162,7 +162,7 @@ func getKey(s string) (string, string, keyOverflowState) {
 
 	mapMatches := mapAccessRegex.FindStringSubmatch(s)
 	overflow := keyNoOverflow
-	if len(mapMatches) > 0 {
+	if len(mapMatches) > 0 && !strings.Contains(mapMatches[1], PathSeparator) {
 		if _, err := strconv.Atoi(mapMatches[2]); err != nil {
 			thisSel = mapMatches[1]
 			nextSel = "[" + mapMatches[2] + "]" + mapMatches[3]
