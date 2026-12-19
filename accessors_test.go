@@ -100,6 +100,44 @@ func TestAccessorsMixedDotAndBracketSelectors(t *testing.T) {
 	assert.Equal(t, "literal", m.Get(literalPath).Data())
 }
 
+func TestAccessorsBracketKeyAfterSliceIndex(t *testing.T) {
+	item := objx.Map{"k.x": "literal", "k": objx.Map{"x": "nested"}}
+	m := objx.Map{"a": objx.Map{"b": objx.Map{"arr": []any{item}}}}
+	const path = "a.b.arr[0][k.x]"
+
+	assert.Equal(t, "literal", m.Get(path).Data())
+	assert.True(t, m.Has(path))
+	m.Set(path, "changed")
+	assert.Equal(t, "changed", item["k.x"])
+	m.Delete(path)
+	assert.False(t, m.Has(path))
+	assert.Equal(t, objx.Map{"k": objx.Map{"x": "nested"}}, item)
+}
+
+func TestAccessorsBracketKeyAfterNestedSliceIndices(t *testing.T) {
+	m := objx.Map{"rows": [][]objx.Map{{{"user": objx.Map{"id": 1}}}}}
+	assert.Equal(t, 1, m.Get("rows[0][0][user].id").Data())
+	m.Set("rows[0][0][user][display.name]", "Ada")
+	assert.Equal(t, "Ada", m.Get("rows[0][0].user[display.name]").Data())
+}
+
+func TestAccessorsSliceIndexAfterBracketKey(t *testing.T) {
+	item := objx.Map{"tag.names": []string{"a", "b"}}
+	m := objx.Map{"item": item}
+	const path = "item[tag.names][1]"
+
+	m.Set("item[tag.names][2]", "out of range")
+	m.Set("item[tag.names][-1]", "negative")
+	m.Set("item[tag.names][999999999999999999999999]", "overflow")
+	assert.Equal(t, []string{"a", "b"}, item["tag.names"])
+
+	assert.Equal(t, "b", m.Get(path).Data())
+	m.Set(path, "updated")
+	assert.Equal(t, []string{"a", "updated"}, item["tag.names"])
+	m.Delete(path)
+	assert.Equal(t, []string{"a"}, item["tag.names"])
+}
+
 func BenchmarkGetNestedBracketKeys(b *testing.B) {
 	m := objx.Map{"root": objx.Map{"first": objx.Map{"second": objx.Map{"third": "leaf"}}}}
 	b.ReportAllocs()
