@@ -291,6 +291,25 @@ func TestObjxMapSlice(t *testing.T) {
 	assert.Nil(t, i.Get("d").ObjxMapSlice())
 }
 
+func TestMapSliceAccessorsPreserveNilAndEmpty(t *testing.T) {
+	for _, rows := range []any{[]map[string]any(nil), []any(nil), []objx.Map(nil)} {
+		t.Run(fmt.Sprintf("nil %T", rows), func(t *testing.T) {
+			value := objx.Map{"rows": rows}.Get("rows")
+			assert.Nil(t, value.ObjxMapSlice([]objx.Map{{"fallback": true}}))
+			assert.Nil(t, value.MustObjxMapSlice())
+			assert.Nil(t, value.MSISlice([]map[string]any{{"fallback": true}}))
+			assert.Nil(t, value.MustMSISlice())
+		})
+	}
+	for _, rows := range []any{[]map[string]any{}, []any{}, []objx.Map{}} {
+		t.Run(fmt.Sprintf("empty %T", rows), func(t *testing.T) {
+			value := objx.Map{"rows": rows}.Get("rows")
+			assert.Equal(t, []objx.Map{}, value.MustObjxMapSlice())
+			assert.Equal(t, []map[string]any{}, value.MustMSISlice())
+		})
+	}
+}
+
 func TestIsObjxMap(t *testing.T) {
 	m := objx.Map{"data": objx.New(1), "data2": map[string]any{"name": "Taylor"}}
 
