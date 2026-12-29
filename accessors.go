@@ -149,33 +149,57 @@ func isDecimalInteger(s string) bool {
 	return true
 }
 
+// splitIndexes keeps consecutive slice indexes on the current key for
+// getIndex, leaving a following map key (including any dots) for the next
+// access. For example, "[0][1][k.x]" splits into "[0][1]" and "[k.x]".
+func splitIndexes(s string) (string, string) {
+	rest := s
+	for strings.HasPrefix(rest, "[") {
+		token, tail, ok := strings.Cut(rest[1:], "]")
+		if !ok || !isDecimalInteger(token) {
+			break
+		}
+		// Out-of-range numbers can be literal map keys.
+		if _, err := strconv.Atoi(token); err != nil {
+			break
+		}
+		rest = tail
+	}
+	return s[:len(s)-len(rest)], rest
+}
+
 // getKey returns the current key, the next selector, and overflow metadata.
 // A bracket following a consumed key is left pending until needed by Set.
 func getKey(s string) (string, string, keyOverflowState) {
-	selSegs := strings.SplitN(s, PathSeparator, 2)
-	thisSel := selSegs[0]
-	nextSel := ""
-
-	if len(selSegs) > 1 {
-		nextSel = selSegs[1]
+	thisSel, nextSel, _ := strings.Cut(s, PathSeparator)
+	// A bracket after the first dot belongs to a later key.
+	if !strings.Contains(thisSel, "[") {
+		return thisSel, nextSel, keyNoOverflow
 	}
 
 	mapMatches := mapAccessRegex.FindStringSubmatch(s)
 	overflow := keyNoOverflow
-	if len(mapMatches) > 0 && !strings.Contains(mapMatches[1], PathSeparator) {
+	if len(mapMatches) > 0 {
 		if _, err := strconv.Atoi(mapMatches[2]); err != nil {
 			thisSel = mapMatches[1]
 			nextSel = "[" + mapMatches[2] + "]" + mapMatches[3]
 
 			if thisSel == "" {
-				thisSel = mapMatches[2]
-				nextSel = mapMatches[3]
+				indexes, rest := splitIndexes(mapMatches[3])
+				thisSel = mapMatches[2] + indexes
+				nextSel = rest
 				overflow = keyOverflowPending
 			} else if errors.Is(err, strconv.ErrRange) {
 				overflow = keyRangeError
 			}
 
 			nextSel = strings.TrimPrefix(nextSel, ".")
+		} else {
+			_, rest := splitIndexes(mapMatches[3])
+			if strings.HasPrefix(rest, "[") {
+				thisSel = strings.TrimSuffix(s, rest)
+				nextSel = rest
+			}
 		}
 	}
 
