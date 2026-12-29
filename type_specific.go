@@ -44,10 +44,8 @@ func (v *Value) msiSlice() ([]map[string]any, bool) {
 		return s, true
 	}
 
-	s := v.ObjxMapSlice()
+	s, ok := v.objxMapSlice()
 	if s == nil {
-		// A typed nil []Map is a valid slice, not a failed conversion.
-		_, ok := v.data.([]Map)
 		return nil, ok
 	}
 
@@ -203,24 +201,33 @@ func (v *Value) MustObjxMap() Map {
 // ObjxMapSlice gets the value as a [](Map), returns the optionalDefault
 // value or nil if the value is not a [](Map).
 func (v *Value) ObjxMapSlice(optionalDefault ...[]Map) []Map {
+	s, ok := v.objxMapSlice()
+	if !ok && len(optionalDefault) == 1 {
+		return optionalDefault[0]
+	}
+	return s
+}
+
+// objxMapSlice reports success separately so a typed nil slice stays valid.
+func (v *Value) objxMapSlice() ([]Map, bool) {
 	if s, ok := v.data.([]Map); ok {
-		return s
+		return s, true
 	}
 
 	if s, ok := v.data.([]map[string]any); ok {
+		if s == nil {
+			return nil, true
+		}
 		result := make([]Map, len(s))
 		for i := range s {
 			result[i] = s[i]
 		}
-		return result
+		return result, true
 	}
 
 	s, ok := v.data.([]any)
-	if !ok {
-		if len(optionalDefault) == 1 {
-			return optionalDefault[0]
-		}
-		return nil
+	if s == nil {
+		return nil, ok
 	}
 
 	result := make([]Map, len(s))
@@ -231,20 +238,17 @@ func (v *Value) ObjxMapSlice(optionalDefault ...[]Map) []Map {
 		case map[string]any:
 			result[i] = New(s[i])
 		default:
-			if len(optionalDefault) == 1 {
-				return optionalDefault[0]
-			}
-			return nil
+			return nil, false
 		}
 	}
-	return result
+	return result, true
 }
 
 // MustObjxMapSlice gets the value as a [](Map).
 //
 // Panics if the object is not a [](Map).
 func (v *Value) MustObjxMapSlice() []Map {
-	if s := v.ObjxMapSlice(); s != nil {
+	if s, ok := v.objxMapSlice(); ok {
 		return s
 	}
 	return v.data.([]Map)
