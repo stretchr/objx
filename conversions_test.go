@@ -90,6 +90,14 @@ func TestConversionJSONCyclic(t *testing.T) {
 	_, err := selfMap.JSON()
 	assert.Error(t, err)
 
+	// Several references to the same map must not make cleanUp branch
+	// exponentially before the cycle is reported.
+	branching := objx.Map{}
+	branching["a"] = branching
+	branching["b"] = branching
+	_, err = branching.JSON()
+	assert.Error(t, err)
+
 	selfSlice := []any{nil}
 	selfSlice[0] = selfSlice
 	_, err = objx.Map{"items": selfSlice}.JSON()
