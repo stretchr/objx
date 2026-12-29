@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"reflect"
 	"strconv"
 )
 
@@ -48,95 +49,119 @@ func SetURLValuesSliceKeySuffix(s string) error {
 // JSON converts the contained object to a JSON string
 // representation
 func (m Map) JSON() (string, error) {
-	result, err := json.Marshal(cleanUpStringMap(m))
+	result, err := json.Marshal(cleanUpStringMap(m, make(map[cleanUpVisit]bool)))
 	if err != nil {
 		err = errors.New("objx: JSON encode failed with: " + err.Error())
 	}
 	return string(result), err
 }
 
-func cleanUpInterfaceArray(in []any) []any {
+func cleanUpInterfaceArray(in []any, seen map[cleanUpVisit]bool) []any {
 	if in == nil {
 		return nil
 	}
 	result := make([]any, len(in))
 	for i, v := range in {
-		result[i] = cleanUp(v)
+		result[i] = cleanUp(v, seen)
 	}
 	return result
 }
 
-func cleanUpInterfaceMap(in map[any]any) Map {
+func cleanUpInterfaceMap(in map[any]any, seen map[cleanUpVisit]bool) Map {
 	if in == nil {
 		return nil
 	}
 	result := Map{}
 	for k, v := range in {
-		result[fmt.Sprintf("%v", k)] = cleanUp(v)
+		result[fmt.Sprintf("%v", k)] = cleanUp(v, seen)
 	}
 	return result
 }
 
-func cleanUpStringMap(in map[string]any) Map {
+func cleanUpStringMap(in map[string]any, seen map[cleanUpVisit]bool) Map {
 	if in == nil {
 		return nil
 	}
 	result := Map{}
 	for k, v := range in {
-		result[k] = cleanUp(v)
+		result[k] = cleanUp(v, seen)
 	}
 	return result
 }
 
-func cleanUpMSIArray(in []map[string]any) []Map {
+func cleanUpMSIArray(in []map[string]any, seen map[cleanUpVisit]bool) []Map {
 	if in == nil {
 		return nil
 	}
 	result := make([]Map, len(in))
 	for i, v := range in {
-		result[i] = cleanUpStringMap(v)
+		result[i] = cleanUpStringMap(v, seen)
 	}
 	return result
 }
 
-func cleanUpMapArray(in []Map) []Map {
+func cleanUpMapArray(in []Map, seen map[cleanUpVisit]bool) []Map {
 	if in == nil {
 		return nil
 	}
 	result := make([]Map, len(in))
 	for i, v := range in {
-		result[i] = cleanUpStringMap(v)
+		result[i] = cleanUpStringMap(v, seen)
 	}
 	return result
 }
 
-func cleanUpInterfaceMapArray(in []map[any]any) []Map {
+func cleanUpInterfaceMapArray(in []map[any]any, seen map[cleanUpVisit]bool) []Map {
 	if in == nil {
 		return nil
 	}
 	result := make([]Map, len(in))
 	for i, v := range in {
-		result[i] = cleanUpInterfaceMap(v)
+		result[i] = cleanUpInterfaceMap(v, seen)
 	}
 	return result
 }
 
-func cleanUp(v any) any {
+// cleanUpVisit identifies a map or slice on the current cleanUp path,
+// by type and identity, so a value that (transitively) contains itself
+// can be handed to encoding/json as-is -- which reports the cycle as an
+// error -- instead of recursing until the goroutine stack overflows.
+// Entries are removed when cleanUp returns, so a shared but acyclic
+// sub-value is still cleaned up at every position it appears.
+type cleanUpVisit struct {
+	typ    reflect.Type
+	ptr    uintptr
+	length int
+}
+
+func cleanUp(v any, seen map[cleanUpVisit]bool) any {
+	if rv := reflect.ValueOf(v); rv.Kind() == reflect.Map || rv.Kind() == reflect.Slice {
+		if rv.IsNil() || (rv.Kind() == reflect.Slice && rv.Len() == 0) {
+			// Nil and empty values contain nothing, so they cannot cycle.
+		} else {
+			visit := cleanUpVisit{typ: rv.Type(), ptr: rv.Pointer(), length: rv.Len()}
+			if seen[visit] {
+				return v
+			}
+			seen[visit] = true
+			defer delete(seen, visit)
+		}
+	}
 	switch v := v.(type) {
 	case []any:
-		return cleanUpInterfaceArray(v)
+		return cleanUpInterfaceArray(v, seen)
 	case []map[string]any:
-		return cleanUpMSIArray(v)
+		return cleanUpMSIArray(v, seen)
 	case []map[any]any:
-		return cleanUpInterfaceMapArray(v)
+		return cleanUpInterfaceMapArray(v, seen)
 	case map[any]any:
-		return cleanUpInterfaceMap(v)
+		return cleanUpInterfaceMap(v, seen)
 	case map[string]any:
-		return cleanUpStringMap(v)
+		return cleanUpStringMap(v, seen)
 	case Map:
-		return cleanUpStringMap(v)
+		return cleanUpStringMap(v, seen)
 	case []Map:
-		return cleanUpMapArray(v)
+		return cleanUpMapArray(v, seen)
 	default:
 		return v
 	}

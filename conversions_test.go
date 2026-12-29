@@ -81,6 +81,28 @@ func TestConversionJSONDoesNotMutateReceiver(t *testing.T) {
 	}
 }
 
+func TestConversionJSONCyclic(t *testing.T) {
+	// A self-referential value cannot be represented in JSON: JSON must
+	// return the encoding/json cycle error instead of recursing in
+	// cleanUp until the goroutine stack overflows.
+	selfMap := objx.Map{}
+	selfMap["self"] = selfMap
+	_, err := selfMap.JSON()
+	assert.Error(t, err)
+
+	selfSlice := []any{nil}
+	selfSlice[0] = selfSlice
+	_, err = objx.Map{"items": selfSlice}.JSON()
+	assert.Error(t, err)
+
+	// A shared (but not cyclic) sub-map is not a cycle and must still
+	// be encoded at every position it appears.
+	shared := map[any]any{"x": 1}
+	result, err := objx.Map{"a": shared, "b": shared}.JSON()
+	require.NoError(t, err)
+	assert.Equal(t, `{"a":{"x":1},"b":{"x":1}}`, result)
+}
+
 func TestConversionBase64(t *testing.T) {
 	o := objx.Map{"name": "Mat"}
 
