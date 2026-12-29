@@ -171,17 +171,15 @@ func splitIndexes(s string) (string, string) {
 // getKey returns the current key, the next selector, and overflow metadata.
 // A bracket following a consumed key is left pending until needed by Set.
 func getKey(s string) (string, string, keyOverflowState) {
-	selSegs := strings.SplitN(s, PathSeparator, 2)
-	thisSel := selSegs[0]
-	nextSel := ""
-
-	if len(selSegs) > 1 {
-		nextSel = selSegs[1]
+	thisSel, nextSel, _ := strings.Cut(s, PathSeparator)
+	// A bracket after the first dot belongs to a later key.
+	if !strings.Contains(thisSel, "[") {
+		return thisSel, nextSel, keyNoOverflow
 	}
 
 	mapMatches := mapAccessRegex.FindStringSubmatch(s)
 	overflow := keyNoOverflow
-	if len(mapMatches) > 0 && !strings.Contains(mapMatches[1], PathSeparator) {
+	if len(mapMatches) > 0 {
 		if _, err := strconv.Atoi(mapMatches[2]); err != nil {
 			thisSel = mapMatches[1]
 			nextSel = "[" + mapMatches[2] + "]" + mapMatches[3]

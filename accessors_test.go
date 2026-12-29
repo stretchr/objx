@@ -138,6 +138,14 @@ func TestAccessorsSliceIndexAfterBracketKey(t *testing.T) {
 	assert.Equal(t, []string{"a"}, item["tag.names"])
 }
 
+func BenchmarkGetNestedDottedKeys(b *testing.B) {
+	m := objx.Map{"root": objx.Map{"first": objx.Map{"second": objx.Map{"third": "leaf"}}}}
+	b.ReportAllocs()
+	for b.Loop() {
+		m.Get("root.first.second.third")
+	}
+}
+
 func BenchmarkGetNestedBracketKeys(b *testing.B) {
 	m := objx.Map{"root": objx.Map{"first": objx.Map{"second": objx.Map{"third": "leaf"}}}}
 	b.ReportAllocs()
