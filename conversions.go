@@ -48,95 +48,121 @@ func SetURLValuesSliceKeySuffix(s string) error {
 // JSON converts the contained object to a JSON string
 // representation
 func (m Map) JSON() (string, error) {
-	result, err := json.Marshal(cleanUpStringMap(m))
+	result, err := json.Marshal(cleanUpForJSON(m))
 	if err != nil {
 		err = errors.New("objx: JSON encode failed with: " + err.Error())
 	}
 	return string(result), err
 }
 
-func cleanUpInterfaceArray(in []any) []any {
+func cleanUpInterfaceArray(in []any, depth int) []any {
 	if in == nil {
 		return nil
 	}
 	result := make([]any, len(in))
 	for i, v := range in {
-		result[i] = cleanUp(v)
+		result[i] = cleanUp(v, depth+1)
 	}
 	return result
 }
 
-func cleanUpInterfaceMap(in map[any]any) Map {
+func cleanUpInterfaceMap(in map[any]any, depth int) Map {
 	if in == nil {
 		return nil
 	}
 	result := Map{}
 	for k, v := range in {
-		result[fmt.Sprintf("%v", k)] = cleanUp(v)
+		result[fmt.Sprintf("%v", k)] = cleanUp(v, depth+1)
 	}
 	return result
 }
 
-func cleanUpStringMap(in map[string]any) Map {
+func cleanUpStringMap(in map[string]any, depth int) Map {
 	if in == nil {
 		return nil
 	}
 	result := Map{}
 	for k, v := range in {
-		result[k] = cleanUp(v)
+		result[k] = cleanUp(v, depth+1)
 	}
 	return result
 }
 
-func cleanUpMSIArray(in []map[string]any) []Map {
+func cleanUpMSIArray(in []map[string]any, depth int) []Map {
 	if in == nil {
 		return nil
 	}
 	result := make([]Map, len(in))
 	for i, v := range in {
-		result[i] = cleanUpStringMap(v)
+		result[i] = cleanUpStringMap(v, depth+1)
 	}
 	return result
 }
 
-func cleanUpMapArray(in []Map) []Map {
+func cleanUpMapArray(in []Map, depth int) []Map {
 	if in == nil {
 		return nil
 	}
 	result := make([]Map, len(in))
 	for i, v := range in {
-		result[i] = cleanUpStringMap(v)
+		result[i] = cleanUpStringMap(v, depth+1)
 	}
 	return result
 }
 
-func cleanUpInterfaceMapArray(in []map[any]any) []Map {
+func cleanUpInterfaceMapArray(in []map[any]any, depth int) []Map {
 	if in == nil {
 		return nil
 	}
 	result := make([]Map, len(in))
 	for i, v := range in {
-		result[i] = cleanUpInterfaceMap(v)
+		result[i] = cleanUpInterfaceMap(v, depth+1)
 	}
 	return result
 }
 
-func cleanUp(v any) any {
+// maxCleanUpDepth bounds cleanUp's recursion so that a cyclic value cannot
+// overflow the stack.
+const maxCleanUpDepth = 1000
+
+// cleanUpTooDeep is the panic value cleanUp uses to abandon the whole walk.
+type cleanUpTooDeep struct{}
+
+// cleanUpForJSON cleans m for encoding. Past maxCleanUpDepth it stops and
+// returns m unchanged, so encoding/json reports a cycle as an error. Stopping
+// the whole walk keeps a value with several back-references from branching
+// exponentially.
+func cleanUpForJSON(m Map) (cleaned Map) {
+	defer func() {
+		if r := recover(); r != nil {
+			if _, ok := r.(cleanUpTooDeep); !ok {
+				panic(r)
+			}
+			cleaned = m
+		}
+	}()
+	return cleanUpStringMap(m, 0)
+}
+
+func cleanUp(v any, depth int) any {
+	if depth > maxCleanUpDepth {
+		panic(cleanUpTooDeep{})
+	}
 	switch v := v.(type) {
 	case []any:
-		return cleanUpInterfaceArray(v)
+		return cleanUpInterfaceArray(v, depth)
 	case []map[string]any:
-		return cleanUpMSIArray(v)
+		return cleanUpMSIArray(v, depth)
 	case []map[any]any:
-		return cleanUpInterfaceMapArray(v)
+		return cleanUpInterfaceMapArray(v, depth)
 	case map[any]any:
-		return cleanUpInterfaceMap(v)
+		return cleanUpInterfaceMap(v, depth)
 	case map[string]any:
-		return cleanUpStringMap(v)
+		return cleanUpStringMap(v, depth)
 	case Map:
-		return cleanUpStringMap(v)
+		return cleanUpStringMap(v, depth)
 	case []Map:
-		return cleanUpMapArray(v)
+		return cleanUpMapArray(v, depth)
 	default:
 		return v
 	}
