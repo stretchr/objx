@@ -30,17 +30,20 @@ func (m Map) Value() *Value {
 var Nil = New(nil)
 
 // New creates a new Map containing the map[string]any in the data argument.
-// If the data argument is not a map[string]interface, New attempts to call the
-// MSI() method on the MSIConvertable interface to create one.
+// A Map is returned as-is. If the data argument is neither a Map nor a
+// map[string]interface, New attempts to call the MSI() method on the
+// MSIConvertable interface to create one.
 func New(data any) Map {
-	if _, ok := data.(map[string]any); !ok {
-		if converter, ok := data.(MSIConvertable); ok {
-			data = converter.MSI()
-		} else {
-			return nil
-		}
+	switch data := data.(type) {
+	case Map:
+		return data
+	case map[string]any:
+		return Map(data)
+	case MSIConvertable:
+		return Map(data.MSI())
+	default:
+		return nil
 	}
-	return Map(data.(map[string]any))
 }
 
 // MSI creates a map[string]any and puts it inside a new Map.
