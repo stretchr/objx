@@ -398,6 +398,16 @@ func TestGetIndexOnNonSlice(t *testing.T) {
 	assert.Equal(t, 42, m.Get("value[0]").Data())
 }
 
+func TestSetMissingSlicePreservesParents(t *testing.T) {
+	m := objx.Map{"config": "original", "backup": []string{"kept"}}
+
+	m.Set("config.hosts[0]", "new")
+	m.Set("missing.nested.hosts[0].name", "new")
+	m.Set("backup[hosts][0]", "new")
+
+	assert.Equal(t, objx.Map{"config": "original", "backup": []string{"kept"}}, m)
+}
+
 func TestSetIndexPreservesSlice(t *testing.T) {
 	m := objx.Map{"names": []any{"Tyler", "Sam"}}
 	m.Set("names[0]", "Mat")
