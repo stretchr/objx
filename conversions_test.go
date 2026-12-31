@@ -1,7 +1,9 @@
 package objx_test
 
 import (
+	"encoding/json"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/objx"
@@ -177,6 +179,19 @@ func TestConversionURLValues(t *testing.T) {
 		"msiSlice[][age]":    []string{"40"},
 		"msiSlice[][height]": []string{"152"},
 	}, u)
+}
+
+func TestConversionURLValuesJSONNumber(t *testing.T) {
+	dec := json.NewDecoder(strings.NewReader(`{"id":9007199254740993,"rates":[1.20,-3e-4]}`))
+	dec.UseNumber()
+	var m objx.Map
+	require.NoError(t, dec.Decode(&m))
+
+	assert.Equal(t, "9007199254740993", m.Get("id").String())
+	assert.Equal(t, url.Values{
+		"id":      []string{"9007199254740993"},
+		"rates[]": []string{"1.20", "-3e-4"},
+	}, m.URLValues())
 }
 
 func TestConversionURLQuery(t *testing.T) {

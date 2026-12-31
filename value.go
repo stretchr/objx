@@ -1,6 +1,7 @@
 package objx
 
 import (
+	"encoding/json"
 	"fmt"
 	"strconv"
 )
@@ -50,6 +51,9 @@ func (v *Value) String() string {
 		return strconv.FormatUint(uint64(v.Uint32()), 10)
 	case v.IsUint64():
 		return strconv.FormatUint(v.Uint64(), 10)
+	}
+	if n, ok := v.data.(json.Number); ok {
+		return n.String()
 	}
 	return fmt.Sprintf("%#v", v.Data())
 }
