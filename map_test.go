@@ -43,6 +43,10 @@ func TestMapCreation(t *testing.T) {
 	require.NotNil(t, convertable)
 	assert.Equal(t, "Tyler", o["name"])
 
+	o = objx.New(objx.Map{"name": "Tyler"})
+	require.NotNil(t, o)
+	assert.Equal(t, "Tyler", o["name"])
+
 	o = objx.MSI()
 	assert.NotNil(t, o)
 
