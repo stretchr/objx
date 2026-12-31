@@ -265,7 +265,14 @@ func access(current any, selector string, value any, action accessAction) (any, 
 			if reflect.ValueOf(curMSI[thisSel]).Kind() == reflect.Slice && overflow.overflows(nextSel) {
 				return nil, false
 			}
-			curMSI[thisSel] = map[string]any{}
+			// Only install the new map if the rest of the path can be set.
+			// A later slice index may be out of range.
+			child := map[string]any{}
+			if _, ok := access(child, nextSel, value, action); !ok {
+				return nil, false
+			}
+			curMSI[thisSel] = child
+			return nil, true
 		}
 
 		current, ok = curMSI[thisSel]
