@@ -302,6 +302,44 @@ func TestConversionURLValuesNested(t *testing.T) {
 	}
 }
 
+// changeSuffix switches the suffix mid-encoding without relying on scheduling.
+type changeSuffix struct{}
+
+func (changeSuffix) GoString() string {
+	_ = objx.SetURLValuesSliceKeySuffix(objx.URLValuesSliceKeySuffixIndex)
+	return "a"
+}
+
+func TestConversionURLValuesSuffixSnapshot(t *testing.T) {
+	t.Cleanup(func() { _ = objx.SetURLValuesSliceKeySuffix(objx.URLValuesSliceKeySuffixArray) })
+	require.NoError(t, objx.SetURLValuesSliceKeySuffix(objx.URLValuesSliceKeySuffixArray))
+	m := objx.Map{"items": []objx.Map{{"tags": []any{changeSuffix{}, "b"}}}}
+
+	assert.Equal(t, url.Values{"items[][tags][]": {"a", "b"}}, m.URLValues())
+	assert.Equal(t, url.Values{"items[0][tags][0]": {"a"}, "items[0][tags][1]": {"b"}}, m.URLValues())
+}
+
+func TestConversionURLQueryConcurrentSuffix(t *testing.T) {
+	t.Cleanup(func() { _ = objx.SetURLValuesSliceKeySuffix(objx.URLValuesSliceKeySuffixArray) })
+	require.NoError(t, objx.SetURLValuesSliceKeySuffix(objx.URLValuesSliceKeySuffixArray))
+	m := objx.Map{"tags": []string{"a", "b"}}
+
+	// Exercise the setter and encoder concurrently under -race. Either
+	// suffix is valid, but both elements must use the same one.
+	done := make(chan error)
+	go func() {
+		done <- objx.SetURLValuesSliceKeySuffix(objx.URLValuesSliceKeySuffixIndex)
+	}()
+	query, err := m.URLQuery()
+	require.NoError(t, <-done)
+	require.NoError(t, err)
+	got, err := url.QueryUnescape(query)
+	require.NoError(t, err)
+	if got != "tags[]=a&tags[]=b" && got != "tags[0]=a&tags[1]=b" {
+		t.Errorf("unexpected query: %s", got)
+	}
+}
+
 func TestValidityURLQuerySliceKeySuffix(t *testing.T) {
 	t.Cleanup(func() { _ = objx.SetURLValuesSliceKeySuffix(objx.URLValuesSliceKeySuffixArray) })
 	err := objx.SetURLValuesSliceKeySuffix("")

@@ -8,20 +8,18 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
+	"sync/atomic"
 )
 
 // SignatureSeparator is the character that is used to
 // separate the Base64 string from the security signature.
 const SignatureSeparator = "_"
 
-// urlValuesSliceKeySuffix is the character that is used to
-// specify a suffix for slices parsed by URLValues.
-// If the suffix is set to "[i]", then the index of the slice
-// is used in place of i
-// Ex: Suffix "[]" would have the form a[]=b&a[]=c
-// OR Suffix "[i]" would have the form a[0]=b&a[1]=c
-// OR Suffix "" would have the form a=b&a=c
-var urlValuesSliceKeySuffix = "[]"
+var urlValuesSliceKeySuffix atomic.Value // string
+
+func init() {
+	urlValuesSliceKeySuffix.Store(URLValuesSliceKeySuffixArray)
+}
 
 const (
 	URLValuesSliceKeySuffixEmpty = ""
@@ -29,16 +27,16 @@ const (
 	URLValuesSliceKeySuffixIndex = "[i]"
 )
 
-// SetURLValuesSliceKeySuffix sets the character that is used to
-// specify a suffix for slices parsed by URLValues.
-// If the suffix is set to "[i]", then the index of the slice
-// is used in place of i
-// Ex: Suffix "[]" would have the form a[]=b&a[]=c
-// OR Suffix "[i]" would have the form a[0]=b&a[1]=c
-// OR Suffix "" would have the form a=b&a=c
+// SetURLValuesSliceKeySuffix sets the package-wide suffix for slice keys.
+// Each call to URLValues or URLQuery uses the suffix in effect when it starts,
+// even if the setting changes during encoding.
+//
+//   - "[]" (default): a[]=b&a[]=c
+//   - "[i]": a[0]=b&a[1]=c
+//   - "": a=b&a=c
 func SetURLValuesSliceKeySuffix(s string) error {
 	if s == URLValuesSliceKeySuffixEmpty || s == URLValuesSliceKeySuffixArray || s == URLValuesSliceKeySuffixIndex {
-		urlValuesSliceKeySuffix = s
+		urlValuesSliceKeySuffix.Store(s)
 		return nil
 	}
 
@@ -242,61 +240,67 @@ func (m Map) MustSignedBase64(key string) string {
 // decodable: with the other suffixes every element shares the same keys,
 // so which values belong to which element is lost.
 func (m Map) URLValues() url.Values {
-	vals := make(url.Values)
-
-	m.parseURLValues(m, vals, "")
-
-	return vals
+	enc := urlValuesEncoder{
+		vals:   make(url.Values),
+		suffix: urlValuesSliceKeySuffix.Load().(string),
+	}
+	enc.parseURLValues(m, "")
+	return enc.vals
 }
 
-func (m Map) parseURLValues(queryMap Map, vals url.Values, key string) {
+type urlValuesEncoder struct {
+	vals   url.Values
+	suffix string
+}
+
+func (enc urlValuesEncoder) parseURLValues(queryMap Map, key string) {
 	for k, v := range queryMap {
 		fullKey := k
 		if key != "" {
 			fullKey = key + "[" + k + "]"
 		}
-		m.parseURLValue(v, vals, fullKey)
+		enc.parseURLValue(v, fullKey)
 	}
 }
 
 // parseURLValue always adds values rather than setting them: without an
 // index suffix, every element of a slice shares the same key, and setting
 // would keep only the last element's values.
-func (m Map) parseURLValue(v any, vals url.Values, key string) {
+func (enc urlValuesEncoder) parseURLValue(v any, key string) {
 	val := &Value{data: v}
 	switch {
 	case val.IsObjxMap():
-		m.parseURLValues(val.ObjxMap(), vals, key)
+		enc.parseURLValues(val.ObjxMap(), key)
 	case val.IsObjxMapSlice():
 		for i, sv := range val.MustObjxMapSlice() {
-			m.parseURLValues(sv, vals, urlValuesSliceElemKey(key, i))
+			enc.parseURLValues(sv, enc.sliceElemKey(key, i))
 		}
 	case val.IsStrSlice(), val.IsBoolSlice(),
 		val.IsFloat32Slice(), val.IsFloat64Slice(),
 		val.IsIntSlice(), val.IsInt8Slice(), val.IsInt16Slice(), val.IsInt32Slice(), val.IsInt64Slice(),
 		val.IsUintSlice(), val.IsUint8Slice(), val.IsUint16Slice(), val.IsUint32Slice(), val.IsUint64Slice():
 		for i, sv := range val.StringSlice() {
-			vals.Add(urlValuesSliceElemKey(key, i), sv)
+			enc.vals.Add(enc.sliceElemKey(key, i), sv)
 		}
 	case val.IsInterSlice():
 		// Mixed slices, such as JSON arrays, are encoded element by element.
 		for i, sv := range val.MustInterSlice() {
 			if sv != nil {
-				m.parseURLValue(sv, vals, urlValuesSliceElemKey(key, i))
+				enc.parseURLValue(sv, enc.sliceElemKey(key, i))
 			}
 		}
 	default:
-		vals.Add(key, val.String())
+		enc.vals.Add(key, val.String())
 	}
 }
 
-// urlValuesSliceElemKey returns the key for the i-th element of the slice
+// sliceElemKey returns the key for the i-th element of the slice
 // stored under key, according to the configured slice key suffix.
-func urlValuesSliceElemKey(key string, i int) string {
-	if urlValuesSliceKeySuffix == URLValuesSliceKeySuffixIndex {
+func (enc urlValuesEncoder) sliceElemKey(key string, i int) string {
+	if enc.suffix == URLValuesSliceKeySuffixIndex {
 		return key + "[" + strconv.Itoa(i) + "]"
 	}
-	return key + urlValuesSliceKeySuffix
+	return key + enc.suffix
 }
 
 // URLQuery gets an encoded URL query representing the given
