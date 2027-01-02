@@ -1,6 +1,7 @@
 package objx_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -19,6 +20,40 @@ func TestExclude(t *testing.T) {
 	assert.Equal(t, m["name"], excluded["name"])
 	assert.Equal(t, m["age"], excluded["age"])
 	assert.False(t, excluded.Has("secret"), "secret should be excluded")
+}
+
+func TestExcludeKeepsSource(t *testing.T) {
+	var empty objx.Map
+	got := empty.Exclude([]string{"missing"})
+	require.NotNil(t, got)
+	got["new"] = 1
+	assert.Equal(t, 1, got["new"])
+
+	m := objx.Map{"a": 1, "a.b": 2, "items[0]": 3}
+	result := m.Exclude([]string{"a.b", "missing", "a.b"})
+	assert.Equal(t, objx.Map{"a": 1, "items[0]": 3}, result)
+	result["a"] = 4
+	assert.Equal(t, objx.Map{"a": 1, "a.b": 2, "items[0]": 3}, m)
+}
+
+func BenchmarkExclude(b *testing.B) {
+	for _, tc := range []struct{ size, remove int }{{8, 1}, {1024, 1}, {1024, 512}, {1024, 1024}} {
+		b.Run(strconv.Itoa(tc.size)+"/"+strconv.Itoa(tc.remove), func(b *testing.B) {
+			m := make(objx.Map, tc.size)
+			keys := make([]string, tc.remove)
+			for i := range tc.size {
+				k := strconv.Itoa(i)
+				m[k] = i
+				if i < tc.remove {
+					keys[i] = k
+				}
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				m.Exclude(keys)
+			}
+		})
+	}
 }
 
 func TestCopy(t *testing.T) {
