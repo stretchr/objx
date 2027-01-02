@@ -1,20 +1,20 @@
 package objx
 
-import (
-	"maps"
-	"slices"
-)
+import "maps"
 
 // Exclude returns a new Map with the keys in the specified []string
 // excluded.
 func (m Map) Exclude(exclude []string) Map {
-	excluded := make(Map)
-	for k, v := range m {
-		if !slices.Contains(exclude, k) {
-			excluded[k] = v
-		}
+	if len(m) == 0 {
+		return Map{}
 	}
-	return excluded
+	// Delete literal keys from a shallow copy, rather than scanning the
+	// exclusion list once per entry in the original map.
+	result := maps.Clone(m)
+	for _, k := range exclude {
+		delete(result, k)
+	}
+	return result
 }
 
 // Copy creates a shallow copy of the Obj.
